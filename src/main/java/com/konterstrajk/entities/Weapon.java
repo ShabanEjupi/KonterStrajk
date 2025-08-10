@@ -78,14 +78,17 @@ public class Weapon {
         // Update weapon position relative to player/camera
         position.set(playerPosition);
         
-        // Calculate right vector for weapon offset
+        // Calculate right vector for weapon offset - fix rendering
         Vector3 right = new Vector3(playerDirection).crs(Vector3.Y).nor();
         Vector3 up = new Vector3(right).crs(playerDirection).nor();
         
-        // Apply offset
-        position.add(right.scl(offset.x));
-        position.add(up.scl(offset.y));
-        position.add(new Vector3(playerDirection).nor().scl(offset.z));
+        // Apply offset - më i dukshëm dhe më real
+        Vector3 weaponOffset = new Vector3();
+        weaponOffset.add(new Vector3(right).scl(offset.x));      // Right
+        weaponOffset.add(new Vector3(up).scl(offset.y));        // Down
+        weaponOffset.add(new Vector3(playerDirection).scl(offset.z)); // Forward
+        
+        position.add(weaponOffset);
         
         // Handle recoil animation
         if (recoilTime > 0) {
@@ -105,16 +108,17 @@ public class Weapon {
     }
     
     private void updateModelTransform(Vector3 direction) {
+        // Simple positioning without complex rotations that might hide the weapon
         modelInstance.transform.setToTranslation(position);
         
-        // Rotate weapon to face the same direction as player
-        Vector3 lookDirection = new Vector3(direction).nor();
-        Vector3 up = Vector3.Y;
-        Vector3 right = new Vector3(lookDirection).crs(up).nor();
-        up = new Vector3(right).crs(lookDirection).nor();
+        // Lightweight rotation to face forward - simplified approach
+        float angle = (float) Math.atan2(direction.x, direction.z) * 180f / (float) Math.PI;
+        modelInstance.transform.rotate(Vector3.Y, angle);
         
-        modelInstance.transform.setToLookAt(lookDirection, up);
-        modelInstance.transform.translate(position);
+        // Ensure weapon is visible and properly oriented
+        // Small rotation to show the weapon properly in FPS view
+        modelInstance.transform.rotate(Vector3.X, -10f); // Slight downward tilt
+        modelInstance.transform.rotate(Vector3.Z, 5f);   // Slight roll for realism
     }
     
     public boolean fire() {

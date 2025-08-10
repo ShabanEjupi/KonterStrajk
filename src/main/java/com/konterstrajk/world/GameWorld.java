@@ -7,6 +7,8 @@ import com.badlogic.gdx.graphics.VertexAttributes;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.math.collision.BoundingBox;
 import com.badlogic.gdx.utils.Array;
+import com.konterstrajk.entities.Enemy;
+import com.konterstrajk.entities.Player;
 
 /**
  * Klasa që menaxhon botën e lojës - World management class
@@ -16,12 +18,15 @@ public class GameWorld {
     private Array<ModelInstance> worldObjects;
     private Array<Model> models; // Për të mbajtur referencat për dispose
     private Array<BoundingBox> collisionBoxes; // Për kolizionet
+    private Array<Enemy> enemies; // Lista e armiqve
     
     public GameWorld() {
         worldObjects = new Array<>();
         models = new Array<>();
         collisionBoxes = new Array<>();
+        enemies = new Array<>();
         createWorld();
+        spawnEnemies();
     }
     
     private void createWorld() {
@@ -227,7 +232,7 @@ public class GameWorld {
         collisionBoxes.add(new BoundingBox(new Vector3(-0.5f, 0, 4.5f), new Vector3(0.5f, 2, 5.5f))); // Crate 3
         collisionBoxes.add(new BoundingBox(new Vector3(-0.3f, 0, -0.3f), new Vector3(0.3f, 3, 0.3f))); // Pillar
         
-        // New collision boxes
+        // Additional object collision boxes
         collisionBoxes.add(new BoundingBox(new Vector3(-7f, 0, -7f), new Vector3(-5f, 1, -5f))); // Table 1
         collisionBoxes.add(new BoundingBox(new Vector3(5f, 0, 5f), new Vector3(7f, 1, 7f))); // Table 2
         collisionBoxes.add(new BoundingBox(new Vector3(-7.4f, 0, -0.4f), new Vector3(-6.6f, 1.5f, 0.4f))); // Barrel 1
@@ -238,14 +243,54 @@ public class GameWorld {
         for (ModelInstance object : worldObjects) {
             modelBatch.render(object, environment);
         }
+        
+        // Render enemies
+        for (Enemy enemy : enemies) {
+            enemy.render(modelBatch, environment);
+        }
+    }
+    
+    public void update(float deltaTime, Player player) {
+        // Update all enemies
+        for (Enemy enemy : enemies) {
+            enemy.update(deltaTime, player);
+        }
+        
+        // Remove dead enemies after some time (optional)
+        for (int i = enemies.size - 1; i >= 0; i--) {
+            Enemy enemy = enemies.get(i);
+            if (enemy.isDead()) {
+                // Mund të heqim armikun pas disa sekondash
+                // We can remove enemy after some seconds
+                // enemies.removeIndex(i);
+                // enemy.dispose();
+            }
+        }
+    }
+    
+    private void spawnEnemies() {
+        // Krijo disa armiq në pozicione të ndryshme
+        // Create some enemies in different positions
+        enemies.add(new Enemy(new Vector3(8f, 1f, 8f), this));
+        enemies.add(new Enemy(new Vector3(-8f, 1f, -8f), this));
+        enemies.add(new Enemy(new Vector3(8f, 1f, -8f), this));
+        enemies.add(new Enemy(new Vector3(-8f, 1f, 8f), this));
+        
+        // Shtoj edhe disa armiq më afër
+        enemies.add(new Enemy(new Vector3(5f, 1f, 0f), this));
+        enemies.add(new Enemy(new Vector3(-5f, 1f, 0f), this));
     }
     
     public void dispose() {
         for (Model model : models) {
             model.dispose();
         }
+        for (Enemy enemy : enemies) {
+            enemy.dispose();
+        }
         models.clear();
         worldObjects.clear();
+        enemies.clear();
     }
     
     // Method për të kontrolluar kolizionet (për të ardhmen)
@@ -264,6 +309,13 @@ public class GameWorld {
             }
         }
         
+        // Kontrollo kufijtë e botës (jo shumë të ngurtë)
+        // Check world boundaries (not too strict)
+        float worldBounds = 24f; // Pak më të mëdha se muret
+        if (Math.abs(position.x) > worldBounds || Math.abs(position.z) > worldBounds) {
+            return true;
+        }
+        
         return false; // Nuk ka kolizion
     }
     
@@ -271,5 +323,17 @@ public class GameWorld {
     // Method to check if a position is valid (no collision)
     public boolean isPositionValid(Vector3 position, float radius) {
         return !checkCollision(position, radius);
+    }
+    
+    // Getters for game logic
+    public Array<Enemy> getEnemies() { return enemies; }
+    
+    // Method to handle enemy death and rewards
+    public void onEnemyKilled(Enemy enemy, Player player) {
+        // Jep para kur vrahet armiku
+        // Give money when enemy is killed
+        player.addMoney(100);
+        // Mund të shtojmë edhe municion
+        // We can also add ammunition
     }
 }

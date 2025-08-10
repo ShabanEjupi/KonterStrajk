@@ -11,6 +11,7 @@ import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute;
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
 import com.badlogic.gdx.graphics.VertexAttributes;
 import com.badlogic.gdx.math.Vector3;
+import com.badlogic.gdx.utils.Array;
 import com.konterstrajk.world.GameWorld;
 
 /**
@@ -29,7 +30,7 @@ public class Player {
     private float health = 100f;
     private int ammo = 30;
     private int totalAmmo = 90;
-    private float playerRadius = 0.3f; // Radiusi i lojtarit për kolizionet
+    private float playerRadius = 0.2f; // Radiusi i lojtarit për kolizionet - më i vogël
     private int money = 3500; // Sistema e parave - më shumë para për testim
     
     // Weapon system
@@ -118,23 +119,38 @@ public class Player {
         if (velocity.len() > 0) {
             velocity.nor().scl(currentSpeed * deltaTime);
             
-            // Kontrollo kolizionet para se të lëvizësh
-            // Check collisions before moving
+            // Improved collision system - try movement in smaller steps
             Vector3 newPosition = new Vector3(position).add(velocity);
             
             if (gameWorld == null || gameWorld.isPositionValid(newPosition, playerRadius)) {
                 position.set(newPosition);
             } else {
-                // Provo lëvizje në akset individuale
-                // Try movement on individual axes
+                // Try sliding along walls - separate X and Z movement
                 Vector3 xMovement = new Vector3(position.x + velocity.x, position.y, position.z);
                 Vector3 zMovement = new Vector3(position.x, position.y, position.z + velocity.z);
                 
-                if (gameWorld.isPositionValid(xMovement, playerRadius)) {
+                boolean canMoveX = gameWorld.isPositionValid(xMovement, playerRadius);
+                boolean canMoveZ = gameWorld.isPositionValid(zMovement, playerRadius);
+                
+                if (canMoveX) {
                     position.x = xMovement.x;
                 }
-                if (gameWorld.isPositionValid(zMovement, playerRadius)) {
+                if (canMoveZ) {
                     position.z = zMovement.z;
+                }
+                
+                // If completely stuck, try micro movements
+                if (!canMoveX && !canMoveZ) {
+                    // Try smaller movements
+                    Vector3 microX = new Vector3(position.x + velocity.x * 0.1f, position.y, position.z);
+                    Vector3 microZ = new Vector3(position.x, position.y, position.z + velocity.z * 0.1f);
+                    
+                    if (gameWorld.isPositionValid(microX, playerRadius)) {
+                        position.x = microX.x;
+                    }
+                    if (gameWorld.isPositionValid(microZ, playerRadius)) {
+                        position.z = microZ.z;
+                    }
                 }
             }
         }
@@ -143,6 +159,13 @@ public class Player {
         if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT) && currentWeapon != null) {
             if (currentWeapon.fire()) {
                 ammo = currentWeapon.getCurrentAmmo();
+                
+                // Kontrollo nëse ke qëlluar ndonjë armik
+                // Check if we hit any enemy
+                if (gameWorld != null) {
+                    checkForEnemyHit();
+                }
+                
                 Gdx.app.log("Player", "Qëllim me " + currentWeapon.getWeaponName() + "! Plumba: " + ammo);
             }
         }
@@ -150,6 +173,12 @@ public class Player {
         // Reload
         if (Gdx.input.isKeyJustPressed(Input.Keys.R) && currentWeapon != null) {
             reload();
+        }
+        
+        // Emergency unstuck - shtypni F për të dalë nga ngatërrimi
+        // Emergency unstuck - press F to get unstuck
+        if (Gdx.input.isKeyJustPressed(Input.Keys.F)) {
+            unstuck();
         }
     }
     
@@ -182,6 +211,80 @@ public class Player {
                 Gdx.app.log("Player", "Rikarkim " + currentWeapon.getWeaponName() + "! Plumba: " + ammo + "/" + totalAmmo + " (+$15)");
             } else {
                 Gdx.app.log("Player", "Rikarkim " + currentWeapon.getWeaponName() + "! Plumba: " + ammo + "/" + totalAmmo);
+            }
+        }
+    }
+    
+    // Metodë për të çliruar lojtarin nga ngatërrimi
+    // Method to unstuck the player
+    private void unstuck() {
+        if (gameWorld == null) return;
+        
+        // Provo disa pozicione rreth lojtarit
+        // Try several positions around the player
+        Vector3[] unstuckPositions = {
+            new Vector3(position.x + 1f, position.y, position.z),
+            new Vector3(position.x - 1f, position.y, position.z),
+            new Vector3(position.x, position.y, position.z + 1f),
+            new Vector3(position.x, position.y, position.z - 1f),
+            new Vector3(position.x + 0.5f, position.y, position.z + 0.5f),
+            new Vector3(position.x - 0.5f, position.y, position.z - 0.5f),
+            new Vector3(position.x + 0.5f, position.y, position.z - 0.5f),
+            new Vector3(position.x - 0.5f, position.y, position.z + 0.5f)
+        };
+        
+        for (Vector3 testPosition : unstuckPositions) {
+            if (gameWorld.isPositionValid(testPosition, playerRadius)) {
+                position.set(testPosition);
+                Gdx.app.log("Player", "Lojtari u çlirua nga ngatërrimi!");
+                return;
+            }
+        }
+        
+        // Nëse asnjë pozicion nuk funksionon, lëvize në qendër
+        // If no position works, move to center
+        Vector3 centerPosition = new Vector3(0, 1, 0);
+        if (gameWorld.isPositionValid(centerPosition, playerRadius)) {
+            position.set(centerPosition);
+            Gdx.app.log("Player", "Lojtari u kthye në qendër!");
+        }
+    }
+    
+    // Metodë për të kontrolluar goditjet e armiqve
+    // Method to check enemy hits
+    private void checkForEnemyHit() {
+        if (gameWorld == null || currentWeapon == null) return;
+        
+        Array<Enemy> enemies = gameWorld.getEnemies();
+        Vector3 rayDirection = new Vector3(direction);
+        float weaponRange = currentWeapon.getRange();
+        
+        for (Enemy enemy : enemies) {
+            if (enemy.isDead()) continue;
+            
+            Vector3 toEnemy = new Vector3(enemy.getPosition()).sub(position);
+            toEnemy.y = 0; // Injoro dallimin në lartësi
+            
+            // Kontrollo distancën
+            if (toEnemy.len() > weaponRange) continue;
+            
+            // Kontrollo nëse është brenda këndit të qëllimit (crosshair)
+            toEnemy.nor();
+            float dotProduct = rayDirection.dot(toEnemy);
+            
+            // Nëse është brenda një këndi prej ~30 gradësh
+            if (dotProduct > 0.866f) { // cos(30°) ≈ 0.866
+                // Goditje!
+                enemy.takeDamage(currentWeapon.getDamage());
+                addMoney(50); // Para për goditje
+                
+                if (enemy.isDead()) {
+                    gameWorld.onEnemyKilled(enemy, this);
+                    Gdx.app.log("Player", "Vrave armikun! +$150 total");
+                } else {
+                    Gdx.app.log("Player", "Godite armikun për " + currentWeapon.getDamage() + " dëmtim! +$50");
+                }
+                break; // Vetëm një armik për plumb
             }
         }
     }
@@ -237,7 +340,14 @@ public class Player {
         }
         return false;
     }
-    public void addMoney(int amount) { money += amount; }
+    public void addMoney(int amount) { 
+        money += amount;
+        // Shtoj pak shërim kur fiton para (simulon supplies)
+        // Add some healing when earning money (simulates supplies)
+        if (amount >= 50) {
+            setHealth(health + 5); // Heal 5 HP për vrasje
+        }
+    }
     
     public void setPosition(Vector3 position) {
         this.position.set(position);

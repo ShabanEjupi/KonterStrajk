@@ -1,4 +1,5 @@
 com\konterstrajk\screens\MenuScreen.class
+com\konterstrajk\entities\Enemy$1.class
 com\konterstrajk\screens\BaseScreen.class
 com\konterstrajk\screens\SettingsScreen$AudioSettings.class
 com\konterstrajk\DesktopLauncher.class

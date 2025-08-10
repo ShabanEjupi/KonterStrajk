@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.math.Vector3;
 import com.konterstrajk.KonterStrajkGame;
 import com.konterstrajk.entities.Player;
+import com.konterstrajk.entities.Enemy;
 import com.konterstrajk.world.GameWorld;
 
 /**
@@ -34,9 +35,9 @@ public class GameScreen extends BaseScreen {
         // Create game world
         gameWorld = new GameWorld();
         
-        // Krijo lojtarin në pozicionin fillestar
-        // Create player at starting position  
-        player = new Player(new Vector3(0, 1, 0)); // Në qendër të hapësirës
+        // Krijo lojtarin në pozicionin fillestar - larg objekteve
+        // Create player at starting position - away from objects
+        player = new Player(new Vector3(-2, 1, -2)); // Pozicion më i sigurt
         
         // Lidhja e player me game world për collision detection
         // Connect player to game world for collision detection
@@ -56,6 +57,12 @@ public class GameScreen extends BaseScreen {
         
         if (gameStarted && player != null) {
             player.update(deltaTime);
+            
+            // Azhurno botën e lojës (enemies, etc.)
+            // Update game world (enemies, etc.)
+            if (gameWorld != null) {
+                gameWorld.update(deltaTime, player);
+            }
             
             // Azhurno kamerën sipas pozicionit të lojtarit
             // Update camera based on player position
@@ -185,6 +192,32 @@ public class GameScreen extends BaseScreen {
             }
             drawText("╚══════════════════════════════════════╝", 10, Gdx.graphics.getHeight() - 130);
             
+            // Enemy information - shtoj informacion për armiqtë
+            if (gameWorld != null && gameWorld.getEnemies().size > 0) {
+                drawText("╔═══════════════════════════════════════╗", 10, Gdx.graphics.getHeight() - 160);
+                drawText("║ ARMIQ: " + gameWorld.getEnemies().size + " aktivë                    ║", 10, Gdx.graphics.getHeight() - 180);
+                
+                // Shfaq armikun më të afërt
+                Enemy closestEnemy = null;
+                float closestDistance = Float.MAX_VALUE;
+                for (Enemy enemy : gameWorld.getEnemies()) {
+                    if (!enemy.isDead()) {
+                        float distance = enemy.getPosition().dst(player.getPosition());
+                        if (distance < closestDistance) {
+                            closestDistance = distance;
+                            closestEnemy = enemy;
+                        }
+                    }
+                }
+                
+                if (closestEnemy != null) {
+                    font.setColor(closestDistance < 10 ? Color.RED : Color.YELLOW);
+                    drawText("║ MË I AFËRTI: " + String.format("%.1fm", closestDistance) + "               ║", 10, Gdx.graphics.getHeight() - 200);
+                    font.setColor(Color.WHITE);
+                }
+                drawText("╚═══════════════════════════════════════╝", 10, Gdx.graphics.getHeight() - 220);
+            }
+            
             // Player status - me ngjyra
             String status = "";
             if (player.isSprinting()) {
@@ -211,7 +244,7 @@ public class GameScreen extends BaseScreen {
         drawText("╔═══════════════════════════════════════════════════════════════════════════╗", 10, 110);
         drawText("║ KONTROLLET:                                                               ║", 10, 90);
         drawText("║ ESC - Pause │ F1 - Menu │ B - Dyqan │ WASD - Lëviz │ Mouse - Shiko    ║", 10, 70);
-        drawText("║ LMB - Qëllim │ R - Rikarko │ Shift - Vrapo │ TAB - Info │ F3 - Debug  ║", 10, 50);
+        drawText("║ LMB - Qëllim │ R - Rikarko │ Shift - Vrapo │ TAB - Info │ F - Çliro   ║", 10, 50);
         drawText("╚═══════════════════════════════════════════════════════════════════════════╝", 10, 30);
         
         // Debug info (optional)
